@@ -13,6 +13,7 @@
     Discord: https://discord.gg/ftgs-development-hub-1300692552005189632
     License: MIT
 ]]
+
 type ConfigType__DARKLUA_TYPE_a = {
     Object:Instance,
     Camera:Instance?,
