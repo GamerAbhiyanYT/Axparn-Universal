@@ -12844,6 +12844,22 @@ do
         return o
     end
 
+    local function lock(inst)
+        pcall(function()
+            if inst:IsA "GuiObject" then
+                inst.Interactable = false
+                inst.Active = false
+            end
+            for _, d in ipairs(inst:GetDescendants()) do
+                if d:IsA "GuiObject" then
+                    d.Interactable = false
+                    d.Active = false
+                end
+            end
+        end)
+        return inst
+    end
+
     local function far(store, key, v, eps)
         local old = store[key]
         if old == nil or math.abs(v - old) > eps then
@@ -13064,6 +13080,11 @@ do
             end
         end
         LG.Layers = nil
+        if LG.GhostLayer then
+            LG.GhostLayer:Destroy()
+            LG.GhostLayer = nil
+            LG.Clippers = nil
+        end
     end
 
     local LAYOUT_CLASSES = {"UIListLayout", "UIGridLayout", "UITableLayout", "UIPageLayout"}
@@ -13116,6 +13137,120 @@ do
         t.lastAlpha, t.lastAngle, t.lastColor, t.lastVis = nil, nil, nil, nil
     end
 
+    local function getGhostLayer()
+        local win = LG.Window
+        local main = win and not win.Destroyed and win.UIElements and win.UIElements.Main
+        if not main or not main.Parent then
+            return nil
+        end
+        local layer = LG.GhostLayer
+        if layer and layer.Parent == main then
+            return layer
+        end
+        if layer then
+            layer:Destroy()
+        end
+        layer = new("Frame", {
+            Name = "LGGhostLayer",
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            ZIndex = 30,
+            Active = false,
+            ClipsDescendants = false,
+            Parent = main,
+        })
+        lock(layer)
+        LG.GhostLayer = layer
+        return layer
+    end
+
+    -- one clipping frame per ScrollingFrame, so an outline of a half-scrolled element is cut at the edge of the
+    -- scroll area instead of disappearing (or floating over the topbar)
+    local function getClipper(sc)
+        local layer = LG.GhostLayer
+        if not layer or not sc then
+            return layer
+        end
+        LG.Clippers = LG.Clippers or {}
+        local c = LG.Clippers[sc]
+        if c and c.Parent == layer then
+            return c
+        end
+        if c then
+            c:Destroy()
+        end
+        c = new("Frame", {
+            Name = "LGClip",
+            BackgroundTransparency = 1,
+            ClipsDescendants = true,
+            Active = false,
+            ZIndex = 30,
+            Parent = layer,
+        })
+        lock(c)
+        LG.Clippers[sc] = c
+        return c
+    end
+
+    -- keeps ghost overlays glued to their objects and hides them while the object is scrolled out
+    local function syncGhosts()
+        local layer = LG.GhostLayer
+        if not layer or not layer.Parent then
+            return
+        end
+        local lp = layer.AbsolutePosition
+        local scale = Creator.GetLiveScale and Creator.GetLiveScale() or 1
+        if LG.Clippers then
+            for sc, c in pairs(LG.Clippers) do
+                if not sc.Parent or not c.Parent then
+                    c:Destroy()
+                    LG.Clippers[sc] = nil
+                else
+                    local sp, ss = sc.AbsolutePosition, sc.AbsoluteSize
+                    c.Position = UDim2.fromOffset(math.floor((sp.X - lp.X) / scale + 0.5), math.floor((sp.Y - lp.Y) / scale + 0.5))
+                    c.Size = UDim2.fromOffset(math.floor(ss.X / scale + 0.5), math.floor(ss.Y / scale + 0.5))
+                end
+            end
+        end
+        for obj, t in pairs(LG.Targets) do
+            local ov = t.Overlay
+            if t.IsGhost and ov and ov.Parent then
+                local p, sz = obj.AbsolutePosition, obj.AbsoluteSize
+                local hide = sz.X < 2 or sz.Y < 2 or not obj.Visible
+                local sc = t.Scroll
+                local base = lp
+                if sc and sc.Parent and LG.Clippers and LG.Clippers[sc] == ov.Parent then
+                    local sp, ss = sc.AbsolutePosition, sc.AbsoluteSize
+                    base = sp
+                    if not hide then
+                        hide = p.X >= sp.X + ss.X or p.Y >= sp.Y + ss.Y or p.X + sz.X <= sp.X or p.Y + sz.Y <= sp.Y
+                    end
+                end
+                if not hide and not isShown(obj) then
+                    hide = true
+                end
+                t.GhostHidden = hide
+                if hide then
+                    if t.lastVis then
+                        t.lastVis = false
+                        ov.Visible = false
+                    end
+                else
+                    local x, y = math.floor((p.X - base.X) / scale + 0.5), math.floor((p.Y - base.Y) / scale + 0.5)
+                    local w, h = math.floor(sz.X / scale + 0.5), math.floor(sz.Y / scale + 0.5)
+                    if t._gx ~= x or t._gy ~= y then
+                        t._gx, t._gy = x, y
+                        ov.Position = UDim2.fromOffset(x, y)
+                    end
+                    if t._gw ~= w or t._gh ~= h then
+                        t._gw, t._gh = w, h
+                        ov.Size = UDim2.fromOffset(w, h)
+                    end
+                end
+            end
+        end
+    end
+
     local function attachTarget(obj, t)
         if t.Overlay and t.Overlay.Parent then
             return true
@@ -13126,11 +13261,25 @@ do
         if not obj.Parent or not obj:IsDescendantOf(game) then
             return false
         end
-        if hasLayout(obj) then
-            t.Skip = true
-            return false
+        local ghost = t.Ghost or hasLayout(obj)
+        local ghostParent
+        if ghost then
+            -- a UIListLayout would lay a child overlay out like a normal row; draw the outline in a
+            -- separate layer instead and keep it glued to the object (see syncGhosts)
+            ghostParent = getGhostLayer()
+            if not ghostParent then
+                return false
+            end
+            local sc0 = obj.Parent
+            while sc0 and not sc0:IsA "ScrollingFrame" do
+                sc0 = sc0.Parent
+            end
+            if sc0 then
+                ghostParent = getClipper(sc0) or ghostParent
+            end
+            t.Ghost = true
         end
-        
+
         local pl, pr, pt, pb = 0, 0, 0, 0
         local pad = obj:FindFirstChildOfClass "UIPadding"
         if pad then
@@ -13139,22 +13288,37 @@ do
         local ok, ov = pcall(function()
             return Creator.NewRoundFrame(t.Radius, "SquircleGlass", {
                 Name = "LGReflect",
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, (pr - pl) / 2, 0.5, (pb - pt) / 2),
-                Size = UDim2.new(1, pl + pr + 1, 1, pt + pb + 1),
+                AnchorPoint = ghost and Vector2.new(0, 0) or Vector2.new(0.5, 0.5),
+                Position = ghost and UDim2.fromOffset(0, 0) or UDim2.new(0.5, (pr - pl) / 2, 0.5, (pb - pt) / 2),
+                Size = ghost and UDim2.fromOffset(0, 0) or UDim2.new(1, pl + pr + 1, 1, pt + pb + 1),
                 ImageColor3 = Color3.new(1, 1, 1),
                 ImageTransparency = 1,
                 Visible = false,
                 Active = false,
-                ZIndex = KIND_Z[t.Kind] or 5,
-                Parent = obj,
+                ZIndex = ghost and 30 or (KIND_Z[t.Kind] or 5),
+                Parent = ghost and ghostParent or obj,
             }, {new("UIGradient", {Name = "LGGrad", Transparency = RIM_SEQ})})
         end)
         if not ok or not ov then
-            t.Skip = true
+            -- a transient failure must not exclude the element forever: give up only after 3 tries
+            t.SkipWhy = tostring(ov)
+            t.Fails = (t.Fails or 0) + 1
+            if t.Fails >= 3 then
+                t.Skip = true
+                t.SkipAt = os.clock()
+            end
             return false
         end
+        if ghost then
+            t.IsGhost = true
+            local sc = obj.Parent
+            while sc and not sc:IsA "ScrollingFrame" do
+                sc = sc.Parent
+            end
+            t.Scroll = sc
+        end
         t.Overlay = ov
+        lock(ov)
         t.Grad = ov:FindFirstChild "LGGrad"
 
         if BLUR_KINDS[t.Kind] then
@@ -13195,37 +13359,83 @@ do
     end
     Creator.ReflectHook = LG.Register
 
-    local ATTACH_BUDGET = 0.003
+    local ATTACH_BUDGET = 0.004
+    local ATTACH_PER_PASS = 14
+    local SCAN_PER_PASS = 160
+    local PRIORITY_KINDS = {Tab = true}
 
+    local function markSkip(t)
+        t.Fails = (t.Fails or 0) + 1
+        if t.Fails >= 3 then
+            t.Skip = true
+            t.SkipAt = os.clock()
+        end
+    end
+
+    local function tryAttach(obj, t)
+        local ok, err = pcall(attachTarget, obj, t)
+        if not ok then
+            t.SkipWhy = tostring(err)
+            markSkip(t)
+            if not LG._warnedAttach then
+                LG._warnedAttach = true
+                warn("[WindUI/LiquidGlass] outline attach error (" .. tostring(t.Kind) .. "): " .. tostring(err))
+            end
+        end
+    end
+
+    -- Round-robin over a snapshot of the targets: every frame only a slice is inspected, so the thousands of
+    -- hidden elements in other tabs can no longer eat the time budget that visible elements need to get attached.
     local function maintainTargets()
         local now = os.clock()
+        local arr, cur = LG._arr, LG._cur or 1
+        if not arr or cur > #arr then
+            arr = {}
+            for obj, t in pairs(LG.Targets) do
+                arr[#arr + 1] = {obj, t}
+            end
+            LG._arr, cur = arr, 1
+        end
         local deadline = now + ATTACH_BUDGET
-        local pending, young = false, false
-        for obj, t in pairs(LG.Targets) do
-            local alive = obj.Parent ~= nil and obj:IsDescendantOf(game)
-            if not alive then
-                if now - t.Born > 8 then
-                    detachTarget(t)
-                    if t.Conn then
-                        t.Conn:Disconnect()
-                    end
-                    LG.Targets[obj] = nil
-                else
-                    young = true
-                    if t.Overlay and not t.Overlay.Parent then
+        local made = 0
+        local last = math.min(#arr, cur + SCAN_PER_PASS - 1)
+        for k = cur, last do
+            local e = arr[k]
+            local obj, t = e[1], e[2]
+            if LG.Targets[obj] == t then
+                local alive = obj.Parent ~= nil and obj:IsDescendantOf(game)
+                if not alive then
+                    if now - t.Born > 8 then
+                        detachTarget(t)
+                        if t.Conn then
+                            t.Conn:Disconnect()
+                        end
+                        LG.Targets[obj] = nil
+                    elseif t.Overlay and not t.Overlay.Parent then
                         detachTarget(t)
                     end
-                end
-            elseif LG.Active and not t.Skip and not (t.Overlay and t.Overlay.Parent) then
-                if os.clock() < deadline then
-                    pcall(attachTarget, obj, t)
-                else
-                    pending = true
+                elseif LG.Active and not (t.Overlay and t.Overlay.Parent) then
+                    if t.Skip and t.SkipAt and now - t.SkipAt > 3 then
+                        t.Skip, t.Fails, t.SkipAt = nil, 0, nil
+                    end
+                    if not t.Skip and isShown(obj) then
+                        if PRIORITY_KINDS[t.Kind] then
+                            tryAttach(obj, t)
+                        elseif made < ATTACH_PER_PASS and os.clock() < deadline then
+                            made += 1
+                            tryAttach(obj, t)
+                        else
+                            -- out of budget: look at this entry again on the next frame
+                            last = k - 1
+                            break
+                        end
+                    end
                 end
             end
         end
-        LG._needAttach = pending
-        LG._maintInterval = pending and 0 or (young and 0.1 or 0.5)
+        LG._cur = last + 1
+        LG._needAttach = true
+        LG._maintInterval = 0
     end
 
     local function detachAllTargets()
@@ -13255,7 +13465,7 @@ do
                     detachTarget(t)
                 else
                     local a2 = alpha * (KIND_FACTOR[t.Kind] or 1)
-                    local vis = a2 > 0.003
+                    local vis = a2 > 0.003 and not t.GhostHidden
                     if vis and wp and not FLOATING[t.Kind] then
                         local p, s = obj.AbsolutePosition, obj.AbsoluteSize
                         vis = p.X < wp.X + ws.X and p.X + s.X > wp.X and p.Y < wp.Y + ws.Y and p.Y + s.Y > wp.Y
@@ -13524,6 +13734,7 @@ do
             LG._blurAcc = 0
             updateBlurTargets(wantBlur and LG._blurNow > 0.01)
         end
+        syncGhosts()
         if LG._acc >= 1 / 30 then
             LG._acc = 0
             local dom = (LG.LS.Sun.strength >= LG.LS.Moon.strength) and LG.LS.Sun or LG.LS.Moon
@@ -13591,6 +13802,37 @@ do
         end
     end
 
+    -- Prints how many reflective outlines are attached per element kind (run LG.Report() any time).
+    function LG.Report()
+        local stat = {}
+        for obj, t in pairs(LG.Targets) do
+            local k = t.Kind or "Element"
+            local r = stat[k] or {total = 0, on = 0, skipped = 0, hidden = 0, ghost = 0}
+            stat[k] = r
+            r.total = r.total + 1
+            if t.Overlay and t.Overlay.Parent then
+                r.on = r.on + 1
+                if t.IsGhost then
+                    r.ghost = r.ghost + 1
+                end
+            elseif t.Skip then
+                LG._lastSkipWhy = t.SkipWhy or LG._lastSkipWhy
+                r.skipped = r.skipped + 1
+            elseif not isShown(obj) then
+                r.hidden = r.hidden + 1
+            end
+        end
+        local parts = {}
+        for k, r in pairs(stat) do
+            parts[#parts + 1] = string.format("%s %d/%d (ghost %d, skip %d, hidden %d)", k, r.on, r.total, r.ghost, r.skipped, r.hidden)
+        end
+        table.sort(parts)
+        warn("[WindUI/LiquidGlass] outlines: " .. table.concat(parts, " | "))
+        if LG._lastSkipWhy then
+            warn("[WindUI/LiquidGlass] last skip reason: " .. tostring(LG._lastSkipWhy))
+        end
+    end
+
     function LG.Refresh()
         local win = LG.Window
         local cur = (Creator and Creator.Theme) or aa.Theme
@@ -13601,6 +13843,11 @@ do
         end
         if LG.Active then
             LG._needAttach = true
+            task.delay(6, function()
+                if LG.Active then
+                    pcall(LG.Report)
+                end
+            end)
         else
             destroyLayers()
             destroyAllTargetBlurs()
