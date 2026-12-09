@@ -16,6 +16,8 @@ Both editions have the **same features**. The only differences are the interface
 ## Table of contents
 
 - [Quick start](#quick-start)
+  - [Axparn Selector (recommended)](#axparn-selector-recommended)
+  - [Direct loadstrings](#direct-loadstrings)
 - [Key system](#key-system)
 - [Features](#features)
   - [Visual and ESP](#visual-and-esp)
@@ -41,24 +43,41 @@ Both editions have the **same features**. The only differences are the interface
 
 ## Quick start
 
-1. Copy the loadstring of the edition you want.
+1. Copy a loadstring (the selector below is the easiest).
 2. Paste it into your executor and execute it **while you are inside a game**.
 3. Answer the key question (see [Key system](#key-system)).
 4. Press **Right Shift** (or tap the open button) to show or hide the UI. You can change the key in the settings.
 
+### Axparn Selector (recommended)
+
+One loadstring is all you need. A small window lets you pick the interface you want, then it loads it for you.
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/GamerAbhiyanYT/Axparn-Universal/refs/heads/main/Project/Axparn-Universal/Axparn-Selector.lua"))()
+```
+
+- **Wind UI**: neon panel with tabs and sections
+- **macOS**: glass window with traffic-light buttons
+- Click a card and the selector downloads and launches that edition, then closes itself. If something goes wrong (for example no connection) it shows the error in the window.
+- The window is draggable and has close and minimize buttons. It does not remember your choice, so you pick each time.
+
+### Direct loadstrings
+
+Prefer to skip the selector? Use the edition you want directly.
+
 **WindUI edition**
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/GamerAbhiyanYT/Axparn-Universal/main/Project/Axparn-Universal/Axparn-WindUI.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/GamerAbhiyanYT/Axparn-Universal/refs/heads/main/Project/Axparn-Universal/Axparn-WindUI.lua"))()
 ```
 
 **macOS edition**
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/GamerAbhiyanYT/Axparn-Universal/main/Project/Axparn-Universal/Axparn-MacOS.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/GamerAbhiyanYT/Axparn-Universal/refs/heads/main/Project/Axparn-Universal/Axparn-MacOS.lua"))()
 ```
 
-> If you renamed the files in the repository, change the file name at the end of the link.
+> If you rename the files in the repository, change the file name at the end of the link.
 
 ---
 
@@ -249,7 +268,15 @@ The macOS edition needs an executor with good UI support.
 
 ## Files and folders
 
-Everything is stored in your executor's `workspace` folder:
+Scripts in this folder:
+
+| File | What it is |
+|---|---|
+| `Axparn-Selector.lua` | Small window that lets you choose an edition with one loadstring |
+| `Axparn-WindUI.lua` | WindUI edition |
+| `Axparn-MacOS.lua` | macOS edition |
+
+Everything the script saves is stored in your executor's `workspace` folder:
 
 ```
 workspace/
