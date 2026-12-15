@@ -2349,4 +2349,5 @@ return {
     ["your field of vision"] = "tu campo de visión",
     ["| • (nothing selected)"] = "| • (nada seleccionado)",
     ["• GamerAbhiyan\n• jacking1914\n ----------------------- \n• Enhanced by Claude"] = "• GamerAbhiyan\n• jacking1914\n ----------------------- \n• Mejorado por Claude",
+    ["Choose the language of the script. It changes right away."] = "Elige el idioma del script. Cambia al instante.",
 }
