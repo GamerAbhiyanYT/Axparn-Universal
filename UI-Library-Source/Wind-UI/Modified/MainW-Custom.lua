@@ -10307,6 +10307,7 @@ type ConfigType__DARKLUA_TYPE_a = {
                                 }),
                         }),
                 }, true)
+            ar.UIElements.Main:SetAttribute("AxpTab", true)
             ak.Reflect(ar.UIElements.Main, ar.UICorner, "Tab")
             local at = 0
             local au
@@ -14616,7 +14617,7 @@ end
     local FLAT = { [75712142040725] = true, [82909646051652] = true, [83676684425544] = true, [89641024074289] = true, [90680657206619] = true, [99216342056719] = true, [111665032676235] = true, [124965260437653] = true, [125083578015333] = true }
     local RIM = { [74029063732681] = true, [84819521201001] = true, [88808835404198] = true, [95600044758841] = true, [107043713170567] = true, [108556680453287] = true, [124982801466667] = true, [131126436897551] = true }
 
-    local MC = { On = false, Records = {}, Conns = {}, Switches = {}, Bevels = {}, Added = {}, Assets = nil }
+    local MC = { On = false, Records = {}, Conns = {}, Switches = {}, Bevels = {}, Extra = {}, TextScale = 1.1, Added = {}, Assets = nil }
     aa.MinecraftSkin = MC
 
     local function ours(o)
@@ -14881,6 +14882,85 @@ end
         return false
     end
 
+    -- every tab gets its own block; the selected one looks pressed with a green bar
+    local function tabBox(main)
+        if main:FindFirstChild("MC_TabBox") then return end
+        local white, black = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+        local box = make("Frame", {
+            Name = "MC_TabBox", Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 0,
+        })
+        local function part(name, pos, size, color)
+            local f = make("Frame", {
+                Name = name, Position = pos, Size = size, BackgroundColor3 = color,
+                BorderSizePixel = 0, ZIndex = 1,
+            })
+            f.Parent = box
+            return f
+        end
+        local top = part("MC_Top", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 2), white)
+        local bottom = part("MC_Bottom", UDim2.new(0, 0, 1, -3), UDim2.new(1, 0, 0, 3), black)
+        local mark = part("MC_Mark", UDim2.new(0.2, 0, 1, -4), UDim2.new(0.6, 0, 0, 3), hex "#6cc349")
+        make("UIStroke", {
+            Name = "MC_Stroke", Color = black, Thickness = 1,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter,
+        }).Parent = box
+        local function update()
+            local selected = main.ImageTransparency < 0.96
+            box.BackgroundColor3 = selected and hex "#1e1e1f" or hex "#4c4d4f"
+            top.BackgroundColor3 = selected and black or white
+            top.BackgroundTransparency = selected and 0.2 or 0.65
+            bottom.BackgroundColor3 = selected and white or black
+            bottom.BackgroundTransparency = selected and 0.8 or 0.35
+            mark.Visible = selected
+        end
+        add(box, main)
+        table.insert(MC.Conns, main:GetPropertyChangedSignal("ImageTransparency"):Connect(update))
+        update()
+    end
+
+    local function paint(o, color)
+        force(o, "BackgroundColor3", color)
+        force(o, "BackgroundTransparency", 0)
+    end
+
+    -- extra styling for the script's mini player
+    local function skinPlayer(o)
+        local name = o.Name
+        if name == "Mini" then
+            paint(o, hex "#313233")
+            bevel(o, "BackgroundTransparency")
+        elseif name == "Prev" or name == "Next" or name == "Close" then
+            paint(o, hex "#6d6d6e")
+            bevel(o, "BackgroundTransparency")
+        elseif name == "Play" then
+            paint(o, hex "#3c8527")
+        elseif name == "Seek" then
+            force(o, "Size", UDim2.new(1, -24, 0, 8))
+            paint(o, hex "#1e1e1f")
+            if not o:FindFirstChild("MC_Stroke") then
+                add(make("UIStroke", {
+                    Name = "MC_Stroke", Color = Color3.new(0, 0, 0), Thickness = 2,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter,
+                }), o)
+            end
+        elseif o.Parent.Name == "Seek" and o:IsA("Frame") then
+            force(o, "BackgroundColor3", hex "#6cc349")
+        elseif o.Parent.Name == "Mini" and o:IsA("UIStroke") then
+            force(o, "Color", Color3.new(0, 0, 0))
+            force(o, "Transparency", 0)
+            force(o, "Thickness", 3)
+        end
+    end
+
+    local function inPlayer(o)
+        local p = o.Parent
+        while p and p ~= game do
+            if p.Name == "AxparnMiniPlayer" then return true end
+            p = p.Parent
+        end
+        return false
+    end
+
     local function skin(o)
         if not MC.On or not o.Parent or ours(o) then return end
         if insideSwitch(o) then
@@ -14889,6 +14969,12 @@ end
         end
         if o.Name == "ToggleFrame" and o:IsA("GuiObject") then
             skinSwitch(o)
+            return
+        end
+        if inPlayer(o) then skinPlayer(o) end
+        if o:GetAttribute("AxpTab") then
+            tabBox(o)
+            if o.ScaleType == Enum.ScaleType.Slice then force(o, "SliceScale", 0.001) end
             return
         end
         if (o:IsA("Frame") or o:IsA("TextButton")) and o:FindFirstChildOfClass("UICorner") then
@@ -14900,11 +14986,11 @@ end
             force(o, "FontFace", Font.fromEnum(Enum.Font.Arcade))
             -- the pixel font is much wider than the normal one
             if not o.TextScaled then
-                force(o, "TextSize", math.max(8, math.floor(o.TextSize * 0.68 + 0.5)))
+                force(o, "TextSize", math.max(13, math.floor(o.TextSize * MC.TextScale + 0.5)))
             end
             if o.Text ~= "" then
                 force(o, "TextStrokeColor3", Color3.new(0, 0, 0))
-                force(o, "TextStrokeTransparency", 0.55)
+                force(o, "TextStrokeTransparency", 0.7)
             end
         elseif (o:IsA("ImageLabel") or o:IsA("ImageButton")) then
             local id = assetId(o.Image)
@@ -14919,31 +15005,45 @@ end
         end
     end
 
-    local function roots()
-        return { aa.ScreenGui, aa.NotificationGui, aa.DropdownGui, aa.TooltipGui }
+    local function watch(root)
+        local token = MC.Token
+        table.insert(MC.Conns, root.DescendantAdded:Connect(function(o)
+            task.defer(function() pcall(skin, o) end)
+        end))
+        task.spawn(function()
+            local count = 0
+            for _, o in ipairs(root:GetDescendants()) do
+                if not MC.On or MC.Token ~= token then return end
+                pcall(skin, o)
+                count = count + 1
+                if count % 400 == 0 then task.wait() end
+            end
+        end)
+    end
+
+    -- lets a script put its own ScreenGui (the mini player) under the theme
+    function MC.AddRoot(root)
+        if not root then return end
+        for i = #MC.Extra, 1, -1 do
+            if not MC.Extra[i].Parent then table.remove(MC.Extra, i) end
+        end
+        for _, r in ipairs(MC.Extra) do
+            if r == root then return end
+        end
+        table.insert(MC.Extra, root)
+        if MC.On then watch(root) end
     end
 
     function MC.Enable()
         if MC.On then return end
         MC.On = true
         MC.Token = (MC.Token or 0) + 1
-        local token = MC.Token
-        for _, root in ipairs(roots()) do
-            table.insert(MC.Conns, root.DescendantAdded:Connect(function(o)
-                task.defer(function() pcall(skin, o) end)
-            end))
+        for _, root in ipairs({ aa.ScreenGui, aa.NotificationGui, aa.DropdownGui, aa.TooltipGui }) do
+            watch(root)
         end
-        task.spawn(function()
-            local count = 0
-            for _, root in ipairs(roots()) do
-                for _, o in ipairs(root:GetDescendants()) do
-                    if not MC.On or MC.Token ~= token then return end
-                    pcall(skin, o)
-                    count = count + 1
-                    if count % 400 == 0 then task.wait() end
-                end
-            end
-        end)
+        for _, root in ipairs(MC.Extra) do
+            if root.Parent then watch(root) end
+        end
         if not MC.Assets then
             task.spawn(function()
                 local ok, assets = pcall(loadAssets)
@@ -14972,7 +15072,10 @@ end
         for o, rec in pairs(MC.Records) do
             for prop, entry in pairs(rec) do
                 if entry.conn then entry.conn:Disconnect() end
-                pcall(function() o[prop] = entry.original end)
+                -- keep a value the library changed after us, otherwise put the old one back
+                pcall(function()
+                    if same(o[prop], entry.value) then o[prop] = entry.original end
+                end)
             end
         end
         table.clear(MC.Records)
