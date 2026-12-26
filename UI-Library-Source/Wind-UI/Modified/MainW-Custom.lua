@@ -14584,4 +14584,408 @@ do
     end
 end
 
+-- ===== Minecraft theme (Bedrock style) =====
+-- Square corners, beveled blocks, pixel font and the Minecraft Bedrock switch.
+-- Applied only while the "Minecraft" theme is selected; everything is restored otherwise.
+;(function()
+    local function hex(s) return Color3.fromHex(s) end
+
+    aa.Themes.Minecraft = {
+        Name = "Minecraft",
+        Accent = hex "#3c8527",
+        Dialog = hex "#313233",
+        Outline = hex "#000000",
+        Text = hex "#ffffff",
+        Placeholder = hex "#c6c6c6",
+        Background = hex "#313233",
+        Button = hex "#6d6d6e",
+        Icon = hex "#ffffff",
+        Toggle = hex "#3c8527",
+        Slider = hex "#3c8527",
+        Checkbox = hex "#3c8527",
+        Primary = hex "#3c8527",
+        PanelBackground = hex "#ffffff",
+        PanelBackgroundTransparency = 0.94,
+        SliderIcon = hex "#e6e6e6",
+        LabelBackground = hex "#000000",
+        LabelBackgroundTransparency = 0.6,
+        ElementBackground = hex "#48494a",
+        ElementBackgroundTransparency = 0,
+    }
+
+    local FLAT = { [75712142040725] = true, [82909646051652] = true, [83676684425544] = true, [89641024074289] = true, [90680657206619] = true, [99216342056719] = true, [111665032676235] = true, [124965260437653] = true, [125083578015333] = true }
+    local RIM = { [74029063732681] = true, [84819521201001] = true, [88808835404198] = true, [95600044758841] = true, [107043713170567] = true, [108556680453287] = true, [124982801466667] = true, [131126436897551] = true }
+
+    local MC = { On = false, Records = {}, Conns = {}, Switches = {}, Bevels = {}, Added = {}, Assets = nil }
+    aa.MinecraftSkin = MC
+
+    local function ours(o)
+        return string.sub(o.Name, 1, 3) == "MC_"
+    end
+
+    local function same(a, b)
+        if type(a) == "number" and type(b) == "number" then
+            return math.abs(a - b) < 0.0001
+        end
+        return a == b
+    end
+
+    -- set a property and keep it, while remembering what the library wants
+    local function force(o, prop, value)
+        local rec = MC.Records[o]
+        if not rec then
+            rec = {}
+            MC.Records[o] = rec
+        end
+        if rec[prop] then return end
+        local entry = { original = o[prop], value = value }
+        rec[prop] = entry
+        o[prop] = value
+        entry.conn = o:GetPropertyChangedSignal(prop):Connect(function()
+            local now = o[prop]
+            if MC.On and not same(now, entry.value) then
+                entry.original = now
+                o[prop] = entry.value
+            end
+        end)
+    end
+
+    local function add(o, parent)
+        o.Parent = parent
+        table.insert(MC.Added, o)
+        return o
+    end
+
+    local function make(class, props)
+        local o = Instance.new(class)
+        for k, v in pairs(props) do o[k] = v end
+        return o
+    end
+
+    ---------------------------------------------------------------- bevel
+    local function strip(holder, name, pos, size, color, transparency)
+        local f = make("Frame", {
+            Name = name, Position = pos, Size = size, BackgroundColor3 = color,
+            BackgroundTransparency = transparency, BorderSizePixel = 0, ZIndex = 1,
+        })
+        f.Parent = holder
+    end
+
+    local function hasLayout(o)
+        for _, c in ipairs(o:GetChildren()) do
+            if c:IsA("UILayout") or c:IsA("UIPadding") then return true end
+        end
+        return false
+    end
+
+    local function build(o)
+        local white, black = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+        if hasLayout(o) then
+            -- a child frame would be moved by the layout, so use a two-tone border
+            local stroke = make("UIStroke", {
+                Name = "MC_Stroke", Color = white, Thickness = 2, Transparency = 0.15,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter,
+            })
+            make("UIGradient", {
+                Rotation = 90,
+                Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 150, 150)),
+                    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(100, 100, 100)),
+                    ColorSequenceKeypoint.new(0.501, Color3.fromRGB(20, 20, 20)),
+                    ColorSequenceKeypoint.new(1, black),
+                }),
+            }).Parent = stroke
+            add(stroke, o)
+            return nil, stroke
+        end
+        local holder = make("Frame", {
+            Name = "MC_Bevel", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+            BorderSizePixel = 0, ZIndex = 0,
+        })
+        strip(holder, "MC_Top", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 2), white, 0.6)
+        strip(holder, "MC_Left", UDim2.new(0, 0, 0, 0), UDim2.new(0, 2, 1, 0), white, 0.7)
+        strip(holder, "MC_Bottom", UDim2.new(0, 0, 1, -3), UDim2.new(1, 0, 0, 3), black, 0.45)
+        strip(holder, "MC_Right", UDim2.new(1, -2, 0, 0), UDim2.new(0, 2, 1, 0), black, 0.55)
+        add(holder, o)
+        local stroke = make("UIStroke", {
+            Name = "MC_Stroke", Color = black, Thickness = 1,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter,
+        })
+        add(stroke, o)
+        return holder, stroke
+    end
+
+    -- the bevel follows the element: it appears and disappears with its background
+    local function bevel(o, prop)
+        if MC.Bevels[o] then return end
+        MC.Bevels[o] = true
+        local holder, stroke
+        local function update()
+            if not MC.On then return end
+            local size = o.AbsoluteSize
+            local shown = o[prop] < 0.9 and size.X >= 14 and size.Y >= 14
+            if shown and not stroke then
+                holder, stroke = build(o)
+            end
+            if stroke then
+                stroke.Enabled = shown
+                if holder then holder.Visible = shown end
+            end
+        end
+        table.insert(MC.Conns, o:GetPropertyChangedSignal(prop):Connect(update))
+        table.insert(MC.Conns, o:GetPropertyChangedSignal("AbsoluteSize"):Connect(update))
+        update()
+    end
+
+    ---------------------------------------------------------------- the switch
+    local SWITCH_URL = "https://uiverse.io/zl306/shy-falcon-59"
+    local FOLDER = "AxparnMinecraft"
+    local FILES = { FOLDER .. "/Off.png", FOLDER .. "/Knob.png", FOLDER .. "/On.png" }
+
+    local function decoder()
+        if type(base64decode) == "function" then return base64decode end
+        if type(crypt) == "table" then
+            if type(crypt.base64decode) == "function" then return crypt.base64decode end
+            if type(crypt.base64) == "table" and type(crypt.base64.decode) == "function" then return crypt.base64.decode end
+        end
+        if type(base64) == "table" and type(base64.decode) == "function" then return base64.decode end
+        return nil
+    end
+
+    local function loadAssets()
+        if type(writefile) ~= "function" or type(isfile) ~= "function" or type(getcustomasset) ~= "function" then
+            return nil
+        end
+        if not (isfile(FILES[1]) and isfile(FILES[2]) and isfile(FILES[3])) then
+            local decode = decoder()
+            if not decode then return nil end
+            local page = game:HttpGet(SWITCH_URL)
+            page = page:gsub("\\u002B", "+"):gsub("\\u002F", "/"):gsub("\\u003D", "=")
+            local images, seen = {}, {}
+            for encoded in page:gmatch("data:image/png;base64,([%w%+/=]+)") do
+                if #encoded > 1000 and not seen[encoded] then
+                    seen[encoded] = true
+                    table.insert(images, encoded)
+                end
+            end
+            if #images < 3 then return nil end
+            if type(isfolder) == "function" and not isfolder(FOLDER) then makefolder(FOLDER) end
+            for i = 1, 3 do
+                local data = decode(images[i])
+                if string.sub(data, 1, 8) ~= "\137PNG\r\n\26\n" then return nil end
+                writefile(FILES[i], data)
+            end
+        end
+        return { Off = getcustomasset(FILES[1]), Knob = getcustomasset(FILES[2]), On = getcustomasset(FILES[3]) }
+    end
+
+    -- user's proportions: switch 60x26, knob 28x32 sitting 6px higher, travel 32px
+    local KNOB_SIZE = UDim2.fromScale(28 / 60, 32 / 26)
+    local KNOB_OFF = UDim2.fromScale(0, -6 / 26)
+    local KNOB_ON = UDim2.fromScale(32 / 60, -6 / 26)
+
+    local function picture(parent, name, image, z)
+        local img = make("ImageLabel", {
+            Name = name, Image = image, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+            ScaleType = Enum.ScaleType.Stretch, ResampleMode = Enum.ResamplerMode.Pixelated, ZIndex = z,
+        })
+        img.Parent = parent
+        return img
+    end
+
+    local function paintSwitch(sw)
+        for _, c in ipairs(sw.Holder:GetChildren()) do c:Destroy() end
+        local assets = MC.Assets
+        if assets then
+            sw.Off = picture(sw.Holder, "MC_Off", assets.Off, 1)
+            sw.OnImg = picture(sw.Holder, "MC_On", assets.On, 2)
+            sw.Knob = picture(sw.Holder, "MC_Knob", assets.Knob, 3)
+        else
+            -- drawn fallback when the images cannot be loaded
+            local function block(name, color, z)
+                local f = make("Frame", {
+                    Name = name, Size = UDim2.fromScale(1, 1), BackgroundColor3 = color,
+                    BorderSizePixel = 0, ZIndex = z,
+                })
+                make("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 2, LineJoinMode = Enum.LineJoinMode.Miter }).Parent = f
+                f.Parent = sw.Holder
+                return f
+            end
+            sw.Off = block("MC_Off", hex "#8c8d90", 1)
+            sw.OnImg = block("MC_On", hex "#3c8527", 2)
+            sw.Knob = block("MC_Knob", hex "#d0d1d4", 3)
+            strip(sw.Knob, "MC_Top", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 2), Color3.new(1, 1, 1), 0.2)
+            strip(sw.Knob, "MC_Bottom", UDim2.new(0, 0, 1, -4), UDim2.new(1, 0, 0, 4), hex "#58585a", 0)
+        end
+        sw.Knob.Size = KNOB_SIZE
+        sw.Drawn = assets ~= nil
+    end
+
+    local function showState(sw, instant)
+        local frame, knob = sw.Frame, sw.Source
+        local width = frame.Size.X.Offset
+        local on = knob.Position.X.Offset > (width - knob.Size.X.Offset) / 2
+        if sw.State == on and not instant then return end
+        sw.State = on
+        local prop = sw.Drawn and "ImageTransparency" or "BackgroundTransparency"
+        local goals = {
+            { sw.Knob, { Position = on and KNOB_ON or KNOB_OFF } },
+            { sw.OnImg, { [prop] = on and 0 or 1 } },
+        }
+        for _, g in ipairs(goals) do
+            if instant then
+                for k, v in pairs(g[2]) do g[1][k] = v end
+            else
+                game:GetService("TweenService"):Create(g[1],
+                    TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), g[2]):Play()
+            end
+        end
+    end
+
+    local function hidePart(c)
+        if c:IsA("GuiObject") and not c:IsA("TextButton") and not ours(c) then
+            force(c, "Visible", false)
+        end
+    end
+
+    local function skinSwitch(frame)
+        if MC.Switches[frame] then return end
+        local source = frame:FindFirstChild("Frame")
+        if not source then return end
+        if frame:IsA("ImageLabel") or frame:IsA("ImageButton") then force(frame, "ImageTransparency", 1) end
+        force(frame, "BackgroundTransparency", 1)
+        for _, c in ipairs(frame:GetChildren()) do hidePart(c) end
+        local holder = add(make("Frame", {
+            Name = "MC_Switch", BackgroundTransparency = 1, BorderSizePixel = 0,
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.new(1, 4, 0, 22), ZIndex = 20,
+        }), frame)
+        local sw = { Frame = frame, Source = source, Holder = holder }
+        MC.Switches[frame] = sw
+        paintSwitch(sw)
+        showState(sw, true)
+        table.insert(MC.Conns, source:GetPropertyChangedSignal("Position"):Connect(function() showState(sw) end))
+    end
+
+    ---------------------------------------------------------------- general skin
+    local function assetId(image)
+        return tonumber(string.match(image or "", "%d+"))
+    end
+
+    local function insideSwitch(o)
+        local p = o.Parent
+        while p and p ~= game do
+            if p.Name == "ToggleFrame" then return true end
+            p = p.Parent
+        end
+        return false
+    end
+
+    local function skin(o)
+        if not MC.On or not o.Parent or ours(o) then return end
+        if insideSwitch(o) then
+            if o.Parent.Name == "ToggleFrame" then hidePart(o) end
+            return
+        end
+        if o.Name == "ToggleFrame" and o:IsA("GuiObject") then
+            skinSwitch(o)
+            return
+        end
+        if (o:IsA("Frame") or o:IsA("TextButton")) and o:FindFirstChildOfClass("UICorner") then
+            bevel(o, "BackgroundTransparency")
+        end
+        if o:IsA("UICorner") then
+            force(o, "CornerRadius", UDim.new(0, 0))
+        elseif o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
+            force(o, "FontFace", Font.fromEnum(Enum.Font.Arcade))
+            -- the pixel font is much wider than the normal one
+            if not o.TextScaled then
+                force(o, "TextSize", math.max(8, math.floor(o.TextSize * 0.68 + 0.5)))
+            end
+            if o.Text ~= "" then
+                force(o, "TextStrokeColor3", Color3.new(0, 0, 0))
+                force(o, "TextStrokeTransparency", 0.55)
+            end
+        elseif (o:IsA("ImageLabel") or o:IsA("ImageButton")) then
+            local id = assetId(o.Image)
+            if id and FLAT[id] then
+                if o.ScaleType == Enum.ScaleType.Slice then
+                    force(o, "SliceScale", 0.001)
+                end
+                bevel(o, "ImageTransparency")
+            elseif id and RIM[id] then
+                force(o, "ImageTransparency", 1)
+            end
+        end
+    end
+
+    local function roots()
+        return { aa.ScreenGui, aa.NotificationGui, aa.DropdownGui, aa.TooltipGui }
+    end
+
+    function MC.Enable()
+        if MC.On then return end
+        MC.On = true
+        MC.Token = (MC.Token or 0) + 1
+        local token = MC.Token
+        for _, root in ipairs(roots()) do
+            table.insert(MC.Conns, root.DescendantAdded:Connect(function(o)
+                task.defer(function() pcall(skin, o) end)
+            end))
+        end
+        task.spawn(function()
+            local count = 0
+            for _, root in ipairs(roots()) do
+                for _, o in ipairs(root:GetDescendants()) do
+                    if not MC.On or MC.Token ~= token then return end
+                    pcall(skin, o)
+                    count = count + 1
+                    if count % 400 == 0 then task.wait() end
+                end
+            end
+        end)
+        if not MC.Assets then
+            task.spawn(function()
+                local ok, assets = pcall(loadAssets)
+                if ok and assets then
+                    MC.Assets = assets
+                    if MC.On then
+                        for _, sw in pairs(MC.Switches) do
+                            paintSwitch(sw)
+                            showState(sw, true)
+                        end
+                    end
+                end
+            end)
+        end
+    end
+
+    function MC.Disable()
+        if not MC.On then return end
+        MC.On = false
+        for _, c in ipairs(MC.Conns) do c:Disconnect() end
+        table.clear(MC.Conns)
+        for _, o in ipairs(MC.Added) do pcall(function() o:Destroy() end) end
+        table.clear(MC.Added)
+        table.clear(MC.Bevels)
+        table.clear(MC.Switches)
+        for o, rec in pairs(MC.Records) do
+            for prop, entry in pairs(rec) do
+                if entry.conn then entry.conn:Disconnect() end
+                pcall(function() o[prop] = entry.original end)
+            end
+        end
+        table.clear(MC.Records)
+    end
+
+    local previousSetTheme = aa.SetTheme
+    function aa.SetTheme(self, name)
+        local result = previousSetTheme(self, name)
+        if result ~= nil then
+            if name == "Minecraft" then MC.Enable() else MC.Disable() end
+        end
+        return result
+    end
+end)()
+
 return aa
