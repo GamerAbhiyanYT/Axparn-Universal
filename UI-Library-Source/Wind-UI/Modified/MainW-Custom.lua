@@ -5936,7 +5936,7 @@ type ConfigType__DARKLUA_TYPE_a = {
                 IsFocusing = false,
                 Width = ak.Width or 130,
                 TextBoxWidth = ak.Window.NewElements and 40 or 30,
-                ThumbSize = 13,
+                ThumbSize = 18,
                 IconSize = 26,
             }
             if al.Icons == {} then
@@ -6258,6 +6258,7 @@ type ConfigType__DARKLUA_TYPE_a = {
                     end
                 end)
             local az = ak.WindUI.GenerateGUID()
+do local grab = Instance.new("UISizeConstraint") grab.MinSize = Vector2.new(0, 34) grab.Parent = al.UIElements.SliderContainer end
             ae.AddSignal(al.UIElements.SliderContainer.InputBegan, function(aA)
                     if al.Locked or ai then
                         return
@@ -10307,7 +10308,7 @@ type ConfigType__DARKLUA_TYPE_a = {
                                 }),
                         }),
                 }, true)
-            ar.UIElements.Main:SetAttribute("AxpTab", true)
+ar.UIElements.Main:SetAttribute("AxpTab", true)
             ak.Reflect(ar.UIElements.Main, ar.UICorner, "Tab")
             local at = 0
             local au
@@ -14617,7 +14618,7 @@ end
     local FLAT = { [75712142040725] = true, [82909646051652] = true, [83676684425544] = true, [89641024074289] = true, [90680657206619] = true, [99216342056719] = true, [111665032676235] = true, [124965260437653] = true, [125083578015333] = true }
     local RIM = { [74029063732681] = true, [84819521201001] = true, [88808835404198] = true, [95600044758841] = true, [107043713170567] = true, [108556680453287] = true, [124982801466667] = true, [131126436897551] = true }
 
-    local MC = { On = false, Records = {}, Conns = {}, Switches = {}, Bevels = {}, Extra = {}, TextScale = 1.1, Added = {}, Assets = nil }
+    local MC = { On = false, Records = {}, Conns = {}, Switches = {}, Bevels = {}, Extra = {}, TextScale = 1.1, ClickSound = true, Clicks = {}, Added = {}, Assets = nil }
     aa.MinecraftSkin = MC
 
     local function ours(o)
@@ -14868,6 +14869,56 @@ end
         table.insert(MC.Conns, source:GetPropertyChangedSignal("Position"):Connect(function() showState(sw) end))
     end
 
+    function MC.ScaledSize(size)
+        return math.max(math.floor(12 * MC.TextScale), math.floor(size * MC.TextScale + 0.5))
+    end
+
+    function MC.SetTextScale(scale)
+        scale = tonumber(scale)
+        if not scale then return end
+        MC.TextScale = math.clamp(scale, 0.8, 1.8)
+        for o, rec in pairs(MC.Records) do
+            local entry = rec.TextSize
+            if entry then
+                entry.value = MC.ScaledSize(entry.original)
+                pcall(function() o.TextSize = entry.value end)
+            end
+        end
+    end
+
+    ---------------------------------------------------------------- click sound
+    local CLICK = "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"
+    local lastClick = -1
+
+    local function loadClick()
+        if MC.Sound ~= nil then return end
+        MC.Sound = false
+        local decode = decoder()
+        if not decode or type(writefile) ~= "function" or type(getcustomasset) ~= "function" then return end
+        pcall(function()
+            if type(isfolder) == "function" and not isfolder(FOLDER) then makefolder(FOLDER) end
+            local file = FOLDER .. "/Click.ogg"
+            writefile(file, decode(CLICK))
+            local sound = Instance.new("Sound")
+            sound.Name = "AxparnMinecraftClick"
+            sound.SoundId = getcustomasset(file)
+            sound.Volume = 0.7
+            MC.Sound = sound
+        end)
+    end
+
+    local function playClick()
+        if not (MC.On and MC.ClickSound and MC.Sound) then return end
+        local now = os.clock()
+        if now - lastClick < 0.05 then return end
+        lastClick = now
+        pcall(function() game:GetService("SoundService"):PlayLocalSound(MC.Sound) end)
+    end
+
+    function MC.SetClickSound(state)
+        MC.ClickSound = state and true or false
+    end
+
     ---------------------------------------------------------------- general skin
     local function assetId(image)
         return tonumber(string.match(image or "", "%d+"))
@@ -14963,6 +15014,10 @@ end
 
     local function skin(o)
         if not MC.On or not o.Parent or ours(o) then return end
+        if o:IsA("GuiButton") and not MC.Clicks[o] then
+            MC.Clicks[o] = true
+            table.insert(MC.Conns, o.Activated:Connect(playClick))
+        end
         if insideSwitch(o) then
             if o.Parent.Name == "ToggleFrame" then hidePart(o) end
             return
@@ -14986,7 +15041,7 @@ end
             force(o, "FontFace", Font.fromEnum(Enum.Font.Arcade))
             -- the pixel font is much wider than the normal one
             if not o.TextScaled then
-                force(o, "TextSize", math.max(13, math.floor(o.TextSize * MC.TextScale + 0.5)))
+                force(o, "TextSize", MC.ScaledSize(o.TextSize))
             end
             if o.Text ~= "" then
                 force(o, "TextStrokeColor3", Color3.new(0, 0, 0))
@@ -15044,6 +15099,7 @@ end
         for _, root in ipairs(MC.Extra) do
             if root.Parent then watch(root) end
         end
+        task.spawn(loadClick)
         if not MC.Assets then
             task.spawn(function()
                 local ok, assets = pcall(loadAssets)
@@ -15068,6 +15124,7 @@ end
         for _, o in ipairs(MC.Added) do pcall(function() o:Destroy() end) end
         table.clear(MC.Added)
         table.clear(MC.Bevels)
+        table.clear(MC.Clicks)
         table.clear(MC.Switches)
         for o, rec in pairs(MC.Records) do
             for prop, entry in pairs(rec) do
