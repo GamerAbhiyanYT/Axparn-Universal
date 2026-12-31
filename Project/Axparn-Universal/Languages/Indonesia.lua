@@ -2507,4 +2507,7 @@ return {
     ["Lyrics Timing"] = "Timing Lirik",
     ["Offset set to %s seconds."] = "Offset diatur ke %s detik.",
     ["If the lyrics are off, tap a line in the mini player the moment it is sung."] = "Kalau lirik tidak pas, ketuk baris di mini player tepat saat baris itu dinyanyikan.",
+    ["These settings apply while the Minecraft theme is selected."] = "Pengaturan ini berlaku selama theme Minecraft dipilih.",
+    ["Mini Player Transparency (%)"] = "Transparansi Mini Player (%)",
+    ["0 to 80. The Minecraft theme keeps the mini player solid."] = "0 sampai 80. Di theme Minecraft mini player tetap solid.",
 }

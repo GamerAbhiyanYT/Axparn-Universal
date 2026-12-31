@@ -2507,4 +2507,7 @@ return {
     ["Lyrics Timing"] = "Sincronia da letra",
     ["Offset set to %s seconds."] = "Ajuste definido em %s segundos.",
     ["If the lyrics are off, tap a line in the mini player the moment it is sung."] = "Se a letra estiver fora de tempo, toque em uma linha no mini player no momento em que ela for cantada.",
+    ["These settings apply while the Minecraft theme is selected."] = "Estes ajustes valem enquanto o tema Minecraft estiver selecionado.",
+    ["Mini Player Transparency (%)"] = "Transparência do mini player (%)",
+    ["0 to 80. The Minecraft theme keeps the mini player solid."] = "De 0 a 80. O tema Minecraft mantém o mini player sólido.",
 }
